@@ -55,6 +55,21 @@ jobs:
         grep -Eq '^Line [0-9]+: ERROR: ' /tmp/test_errors.out
         echo "OK: test_errors.proof failed as expected (exit code $status)"
 
+    - name: Run test_overflow.proof (should fail with overflow detected)
+      run: |
+        echo "=== Running test_overflow.proof (expected to fail: overflow detected) ==="
+        set +e
+        ./build/pearlproof test_overflow.proof > /tmp/test_overflow.out
+        status=$?
+        set -e
+        cat /tmp/test_overflow.out
+        if [ "$status" -eq 0 ]; then
+          echo "FAIL: test_overflow.proof should have failed but exited with code 0"
+          exit 1
+        fi
+        grep -Eqi 'overflow' /tmp/test_overflow.out
+        echo "OK: test_overflow.proof failed as expected (exit code $status) and overflow was detected"
+
     - name: Run test_rational.proof (should pass)
       run: |
         echo "=== Running test_rational.proof ==="

@@ -2,6 +2,38 @@
 #include <stdexcept>
 #include <cmath>
 
+namespace {
+    // Coefficients are long long; these wrap arithmetic with overflow checks so that
+    // a wrapped intermediate value can never silently pass as a valid coefficient.
+    long long checkedAdd(long long a, long long b) {
+        long long result;
+        if (__builtin_add_overflow(a, b, &result)) {
+            throw std::overflow_error("polynomial coefficient overflow during addition");
+        }
+        return result;
+    }
+
+    long long checkedSub(long long a, long long b) {
+        long long result;
+        if (__builtin_sub_overflow(a, b, &result)) {
+            throw std::overflow_error("polynomial coefficient overflow during subtraction");
+        }
+        return result;
+    }
+
+    long long checkedMul(long long a, long long b) {
+        long long result;
+        if (__builtin_mul_overflow(a, b, &result)) {
+            throw std::overflow_error("polynomial coefficient overflow during multiplication");
+        }
+        return result;
+    }
+
+    long long checkedNegate(long long a) {
+        return checkedSub(0, a);
+    }
+}
+
 // Convert integer to polynomial
 Polynomial IntExpr::toPolynomial() const {
     Polynomial result;
@@ -26,14 +58,8 @@ Polynomial UnaryExpr::toPolynomial() const {
     Polynomial operandPoly = operand->toPolynomial();
     
     switch (op) {
-        case NEG: {
-            // Negate all coefficients
-            Polynomial result;
-            for (const auto& term : operandPoly) {
-                result[term.first] = -term.second;
-            }
-            return result;
-        }
+        case NEG:
+            return negatePolynomial(operandPoly);
     }
     return Polynomial();
 }
@@ -146,7 +172,7 @@ RationalPolynomial BinOpExpr::toRationalPolynomial() const {
 Polynomial negatePolynomial(const Polynomial& p) {
     Polynomial result;
     for (const auto& term : p) {
-        result[term.first] = -term.second;
+        result[term.first] = checkedNegate(term.second);
     }
     return result;
 }
@@ -155,8 +181,9 @@ Polynomial negatePolynomial(const Polynomial& p) {
 Polynomial addPolynomials(const Polynomial& a, const Polynomial& b) {
     Polynomial result = a;
     for (const auto& term : b) {
-        result[term.first] += term.second;
-        if (result[term.first] == 0) {
+        long long& coeff = result[term.first];
+        coeff = checkedAdd(coeff, term.second);
+        if (coeff == 0) {
             result.erase(term.first);
         }
     }
@@ -186,9 +213,10 @@ Polynomial multiplyPolynomials(const Polynomial& a, const Polynomial& b) {
     for (const auto& termA : a) {
         for (const auto& termB : b) {
             Monomial mono = multiplyMonomials(termA.first, termB.first);
-            long long coeff = termA.second * termB.second;
-            result[mono] += coeff;
-            if (result[mono] == 0) {
+            long long coeff = checkedMul(termA.second, termB.second);
+            long long& existing = result[mono];
+            existing = checkedAdd(existing, coeff);
+            if (existing == 0) {
                 result.erase(mono);
             }
         }
